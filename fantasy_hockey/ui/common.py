@@ -24,11 +24,11 @@ SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#
 
 CSS = """
 <style>
-.block-container {padding-top: 2.2rem; padding-bottom: 4rem; max-width: 900px;}
+.block-container {padding-top: 4.2rem; padding-bottom: 4rem; max-width: 900px;}
 .st-key-navbar button {padding: 2px 10px !important; min-height: 2rem !important;}
 .st-key-navbar button p {font-size: .9rem !important;}
 @media (max-width: 640px) {
-  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: 1.6rem;}
+  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: 4rem;}
   .st-key-navbar button {padding: 1px 7px !important; min-height: 1.9rem !important;}
   .st-key-navbar button p {font-size: .8rem !important;}
   h1 {font-size: 1.6rem !important;}
