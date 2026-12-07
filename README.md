@@ -51,7 +51,7 @@ number in your league's URL: `hockey.fantasysports.yahoo.com/hockey/`**`12345`**
 2. **Create app** → **Deploy a public app from GitHub**, then set:
    * **Repository:** `Shiver6AM/YahooFantasy`
    * **Branch:** `main`
-   * **Main file path:** `app.py`
+   * **Main file path:** `streamlit_app.py` (Streamlit's default; `app.py` also works)
    * **App URL:** the address from step 1
 3. Open **Advanced settings**:
    * Choose Python **3.12**.
