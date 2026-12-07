@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 import urllib.parse
 from pathlib import Path
@@ -26,6 +27,16 @@ API = "https://fantasysports.yahooapis.com/fantasy/v2"
 
 class YahooAuthError(RuntimeError):
     pass
+
+
+def extract_code(text: str) -> str:
+    """The authorization code from a bare code or any form of the redirect address
+    (with or without https://, extra parameters or a #fragment)."""
+    text = urllib.parse.unquote((text or "").strip().strip('"\''))
+    m = re.search(r"[?&#]code=([^&#\s]+)", text) or re.search(r"^code=([^&#\s]+)", text)
+    if m:
+        return m.group(1)
+    return "" if ("/" in text or " " in text) else text
 
 
 class YahooOAuth:
@@ -76,13 +87,17 @@ class YahooOAuth:
 
     def exchange(self, code_or_url: str) -> dict:
         """Accepts the bare code Yahoo shows (oob) or the full redirected URL."""
-        code = code_or_url.strip()
-        if code.startswith("http"):
-            q = urllib.parse.parse_qs(urllib.parse.urlparse(code).query)
-            code = q.get("code", [""])[0]
+        code = extract_code(code_or_url)
         if not code:
             raise YahooAuthError("No authorization code found")
-        return self._post({"grant_type": "authorization_code", "redirect_uri": self.redirect_uri, "code": code})
+        try:
+            return self._post({"grant_type": "authorization_code", "redirect_uri": self.redirect_uri, "code": code})
+        except YahooAuthError as e:
+            if "INVALID_AUTHORIZATION_CODE" in str(e):
+                raise YahooAuthError(
+                    f"Yahoo rejected code {code[:4]}…{code[-4:]} ({len(code)} characters): it is single-use and "
+                    "expires within minutes. Tap the Yahoo link again and paste the new address straight away.") from e
+            raise
 
     def access_token(self) -> str:
         if not self.token:
