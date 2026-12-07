@@ -471,6 +471,14 @@ redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
                 st.session_state.source = "yahoo"
                 st.session_state.pop("refresh_error", None)
                 st.rerun()
+        if st.button("Log out of Yahoo", width="stretch"):
+            oauth.logout()
+            st.session_state.pop("new_refresh_token", None)
+            st.cache_resource.clear(); st.cache_data.clear()
+            st.rerun()
+        if s["yahoo"].get("refresh_token"):
+            st.caption("A refresh_token is saved in Secrets, so the app logs back in with it. "
+                       "To start a fresh login, set refresh_token = \"\" in Secrets and reboot the app.")
     else:
         st.markdown("#### Log in to Yahoo (one time)")
         auto = str(s["yahoo"].get("redirect_uri", "oob")).startswith("https://") and "localhost" not in s["yahoo"]["redirect_uri"]

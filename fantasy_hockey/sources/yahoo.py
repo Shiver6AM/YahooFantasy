@@ -30,19 +30,29 @@ class YahooAuthError(RuntimeError):
 
 class YahooOAuth:
     def __init__(self, client_id: str, client_secret: str, redirect_uri: str = "oob", token_file: Path = TOKEN_FILE,
-                 refresh_token: str = ""):
+                 refresh_token: str = "", scope: str = "fspt-r"):
         if not client_id or not client_secret:
             raise YahooAuthError("Yahoo client_id / client_secret missing: add them to settings.toml")
         self.client_id, self.client_secret, self.redirect_uri = client_id, client_secret, redirect_uri
+        self.scope = (scope or "").strip()
         self.token_file = Path(token_file)
         self.token = json.loads(self.token_file.read_text()) if self.token_file.exists() else None
+        if self.token and self.token.get("client_id") not in (None, client_id):
+            self.token = None  # saved login belongs to a different Yahoo app
         if not self.token and refresh_token:
             # cloud deployments: bootstrap from the stored refresh token
             self.token = {"refresh_token": refresh_token, "expires_at": 0}
 
+    def logout(self) -> None:
+        self.token = None
+        self.token_file.unlink(missing_ok=True)
+
     def authorize_url(self) -> str:
-        q = urllib.parse.urlencode({"client_id": self.client_id, "redirect_uri": self.redirect_uri,
-                                    "response_type": "code", "language": "en-us"})
+        params = {"client_id": self.client_id, "redirect_uri": self.redirect_uri,
+                  "response_type": "code", "language": "en-us"}
+        if self.scope:
+            params["scope"] = self.scope
+        q = urllib.parse.urlencode(params)
         return f"{AUTH_URL}?{q}"
 
     def _basic(self) -> str:
@@ -56,6 +66,7 @@ class YahooOAuth:
             raise YahooAuthError(f"Yahoo token request failed ({r.status_code}): {r.text[:300]}")
         tok = r.json()
         tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
+        tok["client_id"] = self.client_id
         if "refresh_token" not in tok and self.token:
             tok["refresh_token"] = self.token.get("refresh_token")
         self.token = tok
@@ -89,7 +100,7 @@ class YahooOAuth:
 def oauth_from_settings(s: dict) -> "YahooOAuth":
     y = s["yahoo"]
     return YahooOAuth(y["client_id"], y["client_secret"], y.get("redirect_uri", "oob"),
-                      refresh_token=y.get("refresh_token", ""))
+                      refresh_token=y.get("refresh_token", ""), scope=y.get("scope", "fspt-r"))
 
 
 class YahooClient:
@@ -108,6 +119,11 @@ class YahooClient:
             if r.status_code in (429, 500, 502, 503, 999):
                 time.sleep(2 * (attempt + 1))
                 continue
+            if r.status_code == 403 and "not authorized" in r.text:
+                raise RuntimeError(
+                    "Yahoo says this login has no Fantasy Sports access (403). Check the Yahoo app has "
+                    "Fantasy Sports - Read ticked, then in Setup tap 'Log out of Yahoo', clear refresh_token "
+                    "in Secrets and log in again.")
             if r.status_code != 200:
                 raise RuntimeError(f"Yahoo API {r.status_code} for {path}: {r.text[:300]}")
             data = r.json()
