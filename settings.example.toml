@@ -9,7 +9,7 @@ game_key = "nhl"        # leave as "nhl" for the current season
 [yahoo]
 client_id = ""          # from https://developer.yahoo.com/apps/
 client_secret = ""
-redirect_uri = "oob"    # or the https URI you registered, e.g. "https://localhost:8080"
+redirect_uri = "https://localhost:8080"  # must match the Redirect URI in your Yahoo app exactly
 refresh_token = ""      # filled in after the one-time Yahoo login (needed on the cloud)
 
 [app]
