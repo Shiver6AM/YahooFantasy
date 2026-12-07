@@ -151,6 +151,27 @@ def refresh_now(log=None) -> bool:
         return False
 
 
+def handle_oauth_redirect() -> bool:
+    """If Yahoo just redirected back here (redirect URI = this app's URL),
+    exchange the ?code= for tokens. Returns True when a login happened."""
+    code = st.query_params.get("code")
+    if not code or st.session_state.get("_oauth_code") == code:
+        return False
+    st.session_state["_oauth_code"] = code
+    from ..sources.yahoo import YahooAuthError, oauth_from_settings
+    try:
+        tok = oauth_from_settings(settings()).exchange(code)
+        st.session_state["new_refresh_token"] = tok.get("refresh_token")
+        st.session_state.pop("auto_refresh_tried", None)
+        st.session_state.source = "yahoo"
+        ok = True
+    except YahooAuthError as e:
+        st.session_state["refresh_error"] = f"Yahoo login failed: {e}"
+        ok = False
+    st.query_params.clear()
+    return ok
+
+
 def ensure_fresh():
     """Auto-refresh the Yahoo snapshot when it's missing or stale (cloud use)."""
     if current_source() != "yahoo" or not yahoo_authorized():

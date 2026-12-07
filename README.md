@@ -22,26 +22,37 @@ How the numbers are calculated: [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Put it on your phone (Streamlit Community Cloud, free)
 
-### 1. Create a Yahoo app (2 minutes)
+### 1. Pick your app's address
+
+At <https://share.streamlit.io> you choose the app's web address when you
+deploy (**App URL**), for example `https://my-hockey.streamlit.app`. Pick it
+first: Yahoo needs it in the next step.
+
+### 2. Create a Yahoo app (2 minutes)
 
 At <https://developer.yahoo.com/apps/create/>, signed in with the Yahoo
 account that's in your league:
 
-* **Application type:** Installed Application
-* **Redirect URI:** `oob`
+* **Application name:** anything, e.g. "My hockey tracker"
+* **Homepage URL** (if asked): your app address,
+  `https://my-hockey.streamlit.app`
+* **Redirect URI(s):** the same address, `https://my-hockey.streamlit.app`
+  (no trailing slash)
+* **OAuth client type:** Confidential client
 * **API permissions:** Fantasy Sports → Read
 
 Keep the **Client ID** and **Client Secret** handy. Your **league ID** is the
 number in your league's URL: `hockey.fantasysports.yahoo.com/hockey/`**`12345`**.
 
-### 2. Deploy
+### 3. Deploy
 
-1. Go to <https://share.streamlit.io> and sign in with GitHub. Allow access
-   to private repos if this repo is private.
+1. On share.streamlit.io, sign in with GitHub. Allow access to private repos
+   if this repo is private.
 2. **Create app** → **Deploy a public app from GitHub**, then set:
    * **Repository:** `Shiver6AM/YahooFantasy`
    * **Branch:** `main`
    * **Main file path:** `app.py`
+   * **App URL:** the address from step 1
 3. Open **Advanced settings**:
    * Choose Python **3.12**.
    * Paste this into **Secrets**:
@@ -52,18 +63,23 @@ number in your league's URL: `hockey.fantasysports.yahoo.com/hockey/`**`12345`**
      [yahoo]
      client_id = "your client id"
      client_secret = "your client secret"
+     redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
      ```
 4. Click **Deploy**.
 
-### 3. Log in to Yahoo once
+### 4. Log in to Yahoo once
 
-1. In the app, open **More → Setup** and tap **Open Yahoo authorization**.
-2. Approve, then paste the code Yahoo shows into the app.
+1. In the app, open **More → Setup** and tap **Log in with Yahoo**.
+2. Approve. Yahoo sends you straight back to the app.
 3. The app shows a line `refresh_token = "..."`. Add that line under
    `[yahoo]` in the app's **Secrets** (app menu ⋮ → Settings → Secrets).
    Streamlit restarts the app now and then, and this keeps you logged in.
 
-### 4. Make it private and add it to your home screen
+(If Yahoo won't accept your app's address as a redirect URI, use `oob`
+instead, on both Yahoo and in Secrets. The Setup page then asks you to paste
+the code Yahoo shows.)
+
+### 5. Make it private and add it to your home screen
 
 * **Make it private:** in the app menu ⋮ → **Settings → Sharing**, choose
   "Only specific people can view this app" and add your email. Your league

@@ -2,7 +2,7 @@
 import streamlit as st
 
 from fantasy_hockey.ui import pages
-from fantasy_hockey.ui.common import ensure_fresh, get_analysis, inject_css
+from fantasy_hockey.ui.common import ensure_fresh, get_analysis, handle_oauth_redirect, inject_css
 
 st.set_page_config(page_title="Fantasy Hockey", page_icon="🏒", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -72,6 +72,9 @@ P = {
     "setup": st.Page(_wrap(pages.setup, "setup", needs_data=False), title="Setup", icon="⚙️", url_path="setup"),
 }
 st.session_state["_pages"] = P
+if "code" in st.query_params:  # back from Yahoo's login page
+    handle_oauth_redirect()
+    st.switch_page(P["setup"])
 nav = st.navigation({
     "": [P["home"], P["matchup"], P["fa"], P["trades"]],
     "More": [P["players"], P["standings"], P["teams"], P["lineup"], P["model"], P["setup"]],

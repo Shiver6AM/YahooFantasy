@@ -443,7 +443,7 @@ def setup(A):
         st.markdown("#### Connect your league")
         st.markdown("""
 1. Create a Yahoo app at **developer.yahoo.com/apps/create** — type *Installed Application*, redirect URI `oob`,
-   permission *Fantasy Sports: Read*.
+   permission *Fantasy Sports: Read*. Easiest redirect URI: this app's own address (e.g. `https://my-hockey.streamlit.app`).
 2. Add these to the app's **Secrets** (Streamlit Cloud: app ⋮ → Settings → Secrets) or to `settings.toml` locally:
 ```toml
 [league]
@@ -452,6 +452,7 @@ league_id = "12345"
 [yahoo]
 client_id = "..."
 client_secret = "..."
+redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
 ```
 3. Reload this page.""")
         return
@@ -472,16 +473,21 @@ client_secret = "..."
                 st.rerun()
     else:
         st.markdown("#### Log in to Yahoo (one time)")
-        st.markdown(f"1. [Open Yahoo authorization]({oauth.authorize_url()}) and approve.\n"
-                    "2. Copy the code Yahoo shows and paste it here.")
-        code = st.text_input("Code (or the full redirect URL)")
-        if code and st.button("Connect", type="primary"):
-            try:
-                tok = oauth.exchange(code)
-                st.session_state["new_refresh_token"] = tok.get("refresh_token")
-                st.rerun()
-            except YahooAuthError as e:
-                st.error(str(e))
+        auto = str(s["yahoo"].get("redirect_uri", "oob")).startswith("https://") and "localhost" not in s["yahoo"]["redirect_uri"]
+        if auto:
+            st.link_button("Log in with Yahoo", oauth.authorize_url(), type="primary", width="stretch")
+            st.caption("Approve on Yahoo and you'll be sent straight back here.")
+        else:
+            st.markdown(f"1. [Open Yahoo authorization]({oauth.authorize_url()}) and approve.\n"
+                        "2. Copy the code Yahoo shows (or the whole address it lands on) and paste it here.")
+            code = st.text_input("Code (or the full redirect URL)")
+            if code and st.button("Connect", type="primary"):
+                try:
+                    tok = oauth.exchange(code)
+                    st.session_state["new_refresh_token"] = tok.get("refresh_token")
+                    st.rerun()
+                except YahooAuthError as e:
+                    st.error(str(e))
     if st.session_state.get("new_refresh_token"):
         st.warning("Connected. On Streamlit Cloud the login is forgotten when the app restarts, so save this in "
                    "Secrets under [yahoo] to stay logged in:")
