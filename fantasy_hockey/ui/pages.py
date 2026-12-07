@@ -478,6 +478,9 @@ redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
             st.link_button("Log in with Yahoo", oauth.authorize_url(), type="primary", width="stretch")
             st.caption("Approve on Yahoo and you'll be sent straight back here.")
         else:
+            cid = oauth.client_id
+            st.caption(f"Sending Yahoo: Client ID `{cid[:6]}…{cid[-4:]}` ({len(cid)} characters), "
+                       f"redirect URI `{oauth.redirect_uri}`. Both must match your Yahoo app exactly.")
             st.markdown(f"1. [Open Yahoo authorization]({oauth.authorize_url()}) and approve.\n"
                         "2. Copy the code Yahoo shows (or the whole address it lands on) and paste it here.")
             code = st.text_input("Code (or the full redirect URL)")

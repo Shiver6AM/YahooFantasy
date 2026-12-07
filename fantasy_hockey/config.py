@@ -161,6 +161,8 @@ def load_settings(path: Path | None = None) -> dict:
     s["yahoo"]["client_id"] = os.environ.get("YAHOO_CLIENT_ID", s["yahoo"]["client_id"])
     s["yahoo"]["client_secret"] = os.environ.get("YAHOO_CLIENT_SECRET", s["yahoo"]["client_secret"])
     s["yahoo"]["refresh_token"] = os.environ.get("YAHOO_REFRESH_TOKEN", s["yahoo"].get("refresh_token", ""))
+    for k in ("client_id", "client_secret", "redirect_uri", "refresh_token"):
+        s["yahoo"][k] = str(s["yahoo"].get(k, "") or "").strip()
     s["league"]["league_id"] = str(s["league"].get("league_id", "")).strip()
     s["valuation"]["agnostic_blend"] = min(0.6, float(s["valuation"]["agnostic_blend"]))
     return s
