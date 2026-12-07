@@ -136,9 +136,10 @@ class YahooClient:
                 continue
             if r.status_code == 403 and "not authorized" in r.text:
                 raise RuntimeError(
-                    "Yahoo says this login has no Fantasy Sports access (403). Check the Yahoo app has "
-                    "Fantasy Sports - Read ticked, then in Setup tap 'Log out of Yahoo', clear refresh_token "
-                    "in Secrets and log in again.")
+                    "Yahoo refused Fantasy data (403: application not authorized). The login itself worked. "
+                    "Since mid-2026 Yahoo only serves Fantasy data to apps it has approved: apply for access "
+                    "for this Client ID on Yahoo's Fantasy developer access page, then log in again here. "
+                    "If the app is approved, check it has Fantasy Sports - Read ticked.")
             if r.status_code != 200:
                 raise RuntimeError(f"Yahoo API {r.status_code} for {path}: {r.text[:300]}")
             data = r.json()
