@@ -24,14 +24,15 @@ SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#
 
 CSS = """
 <style>
-/* Keep Streamlit's top bar (on Streamlit Cloud: Share, GitHub, menu) in the page flow instead of
-   floating over the content, so the nav buttons always start below it whatever its height. */
-header[data-testid="stHeader"] {position: sticky !important; top: 0;}
-.block-container {padding-top: .6rem; padding-bottom: 4rem; max-width: 900px;}
+/* Streamlit's top bar (on Streamlit Cloud: Share, GitHub, menu) floats over the page and is
+   3.75rem tall: start the content below it, and let taps through its empty parts. */
+header[data-testid="stHeader"] {background: transparent !important; pointer-events: none;}
+header[data-testid="stHeader"] * {pointer-events: auto;}
+.block-container {padding-top: 4.4rem; padding-bottom: 4rem; max-width: 900px;}
 .st-key-navbar button {padding: 2px 10px !important; min-height: 2rem !important;}
 .st-key-navbar button p {font-size: .9rem !important;}
 @media (max-width: 640px) {
-  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: .4rem;}
+  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: 4.2rem;}
   .st-key-navbar button {padding: 1px 7px !important; min-height: 1.9rem !important;}
   .st-key-navbar button p {font-size: .8rem !important;}
   h1 {font-size: 1.6rem !important;}
