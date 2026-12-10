@@ -202,7 +202,12 @@ def get_analysis() -> Analysis | None:
         stamp = ld.meta.get("fetched", "")
     else:
         stamp = "demo"
-    return _analysis(src, stamp, _settings_hash(settings()), live.my_team_choice(settings()) if src == "yahoo" else "")
+    return _analysis(src, stamp, _settings_hash(settings()), my_team_view() if src == "yahoo" else "")
+
+
+def my_team_view() -> str:
+    """The team this viewer is looking from: their own pick this visit, else the app's default."""
+    return st.session_state.get("my_team") or live.my_team_choice(settings())
 
 
 def cache_key(A: Analysis) -> str:

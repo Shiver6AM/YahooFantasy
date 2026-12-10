@@ -11,7 +11,7 @@ from ..sources import live
 from ..sources.yahoo import YahooAuthError, oauth_from_settings
 from .common import (BLUE, GRAY, LIGHT_BLUE, RED, SEQ_BLUE, cache_key, card, cat_dec, cat_label, chips,
                      fa_results, pct, pos_str, refresh_now, settings, show_chart, signed, snapshot_age_hours,
-                     stat_grid, tone, units_label, league_configured, yahoo_api_configured)
+                     stat_grid, tone, units_label, league_configured, my_team_view, yahoo_api_configured)
 
 
 def _status(r) -> str:
@@ -473,7 +473,7 @@ def _my_team_picker(s, ld):
     st.markdown("#### Your team")
     keys = ld.teams.team_key.tolist()
     names = dict(zip(ld.teams.team_key, ld.teams.name))
-    cur_key = live.resolve_team(ld.teams, live.my_team_choice(s))
+    cur_key = live.resolve_team(ld.teams, my_team_view())
     if cur_key is None and ld.teams.is_mine.any():
         cur_key = ld.my_team
     pick = st.selectbox("Which team is yours?", [None] + keys, index=(keys.index(cur_key) + 1) if cur_key in keys else 0,
@@ -482,12 +482,13 @@ def _my_team_picker(s, ld):
         st.warning("Pick your team so the matchup, free agent and trade pages are about you.")
         return
     if pick != cur_key:
-        live.save_my_team(pick)
-        st.cache_resource.clear(); st.cache_data.clear()
+        st.session_state["my_team"] = pick   # this viewer only; others keep their own choice
         st.rerun()
     num = str(pick).split(".")[-1]
-    if str(s["league"].get("my_team", "")).strip() != num:
-        st.caption("To keep this after the app restarts, add it to Secrets under [league]:")
+    default = str(s["league"].get("my_team", "")).strip()
+    if default != num:
+        st.caption("This only changes your view, for this visit. To make it the app's default for everyone "
+                   "(and after restarts), set this in Secrets under [league]:")
         st.code(f'my_team = "{num}"', language="toml")
 
 

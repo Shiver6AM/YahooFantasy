@@ -362,20 +362,9 @@ def _assemble(settings: dict, info: dict, log, today: date) -> LeagueData:
                             "unmatched_players": unmatched})
 
 
-MY_TEAM_FILE = DATA_DIR / "my_team.txt"
-
-
 def my_team_choice(settings: dict) -> str:
-    """The user's team: settings league.my_team, else the choice saved from the Setup page."""
-    v = str(settings["league"].get("my_team", "") or "").strip()
-    if not v and MY_TEAM_FILE.exists():
-        v = MY_TEAM_FILE.read_text().strip()
-    return v
-
-
-def save_my_team(team_key: str) -> None:
-    MY_TEAM_FILE.parent.mkdir(parents=True, exist_ok=True)
-    MY_TEAM_FILE.write_text(team_key)
+    """The app's default team: settings league.my_team (team number, key or name)."""
+    return str(settings["league"].get("my_team", "") or "").strip()
 
 
 def resolve_team(teams: pd.DataFrame, choice: str) -> str | None:
