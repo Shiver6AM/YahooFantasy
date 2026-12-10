@@ -16,35 +16,25 @@ open it in your phone's browser and add it to your home screen.
 | More → Teams | Any team's category strengths and weaknesses, roster, and how you'd fare head to head. |
 | More → Lineup | Your optimal lineup for each day this week, and games per NHL team (including light nights). |
 | More → Model | What each category is worth in your league, signal-to-noise, and replacement levels. |
-| More → Setup | Yahoo login, refresh, and a switch to the demo league. |
+| More → Setup | Refresh, pick your team, optional Yahoo API login, and a switch to the demo league. |
 
 How the numbers are calculated: [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Put it on your phone (Streamlit Community Cloud, free)
 
-### 1. Pick your app's address
+### Where the league data comes from
 
-At <https://share.streamlit.io> you choose the app's web address when you
-deploy (**App URL**), for example `https://my-hockey.streamlit.app`. Pick it
-first: Yahoo needs it in the next step.
+* **Public league (simplest):** if your league is publicly viewable on Yahoo
+  (open `hockey.fantasysports.yahoo.com/hockey/<league id>` in a private
+  browser window: if you see the standings without logging in, it is), the app
+  reads its public pages: rosters, Yahoo position eligibility, injury tags,
+  standings, weekly results and free agents. Nothing else to set up.
+* **Yahoo API:** needed for a private league. Since mid-2026 Yahoo has to
+  approve a developer app before it serves Fantasy data, which can take a
+  while. When an API login exists the app uses it, and falls back to the
+  public pages if Yahoo refuses.
 
-### 2. Create a Yahoo app (2 minutes)
-
-At <https://developer.yahoo.com/apps/create/>, signed in with the Yahoo
-account that's in your league:
-
-* **Application name:** anything, e.g. "My hockey tracker"
-* **Homepage URL** (if asked): your app address,
-  `https://my-hockey.streamlit.app`
-* **Redirect URI(s):** the same address, `https://my-hockey.streamlit.app`
-  (no trailing slash)
-* **OAuth client type:** Confidential client
-* **API permissions:** Fantasy Sports → Read
-
-Keep the **Client ID** and **Client Secret** handy. Your **league ID** is the
-number in your league's URL: `hockey.fantasysports.yahoo.com/hockey/`**`12345`**.
-
-### 3. Deploy
+### 1. Deploy
 
 1. On share.streamlit.io, sign in with GitHub. Allow access to private repos
    if this repo is private.
@@ -52,34 +42,41 @@ number in your league's URL: `hockey.fantasysports.yahoo.com/hockey/`**`12345`**
    * **Repository:** `Shiver6AM/YahooFantasy`
    * **Branch:** `main`
    * **Main file path:** `streamlit_app.py` (Streamlit's default; `app.py` also works)
-   * **App URL:** the address from step 1
 3. Open **Advanced settings**:
    * Choose Python **3.12**.
-   * Paste this into **Secrets**:
+   * Paste this into **Secrets**. The league id is the number in your league's
+     address, `hockey.fantasysports.yahoo.com/hockey/`**`12345`**, and your team
+     number is the last number in your team page's address (`.../hockey/12345/`**`3`**):
      ```toml
      [league]
      league_id = "12345"
-
-     [yahoo]
-     client_id = "your client id"
-     client_secret = "your client secret"
-     redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
+     my_team = "3"
      ```
-4. Click **Deploy**.
+4. Click **Deploy**. The first data pull takes about 3 minutes; later ones
+   reuse completed weeks and take about one.
 
-### 4. Log in to Yahoo once
+You can also pick your team in **More → Setup**; it then shows the
+`my_team` line to add to Secrets so the choice survives restarts.
 
-1. In the app, open **More → Setup** and tap **Log in with Yahoo**.
-2. Approve. Yahoo sends you straight back to the app.
-3. The app shows a line `refresh_token = "..."`. Add that line under
-   `[yahoo]` in the app's **Secrets** (app menu ⋮ → Settings → Secrets).
-   Streamlit restarts the app now and then, and this keeps you logged in.
+### 2. Optional: the Yahoo API
 
-(If Yahoo won't accept your app's address as a redirect URI, use `oob`
-instead, on both Yahoo and in Secrets. The Setup page then asks you to paste
-the code Yahoo shows.)
+1. At <https://developer.yahoo.com/apps/create/>, signed in with the Yahoo
+   account that's in your league: **Confidential client**, redirect URI
+   `https://localhost:8080`, API permissions **Fantasy Sports → Read**. Then
+   apply for Fantasy API access for the app on Yahoo's developer site.
+2. Add to Secrets:
+   ```toml
+   [yahoo]
+   client_id = "your client id"
+   client_secret = "your client secret"
+   redirect_uri = "https://localhost:8080"
+   ```
+3. In the app, **More → Setup → Yahoo API**: open the Yahoo link, approve, copy
+   the `https://localhost:8080/?code=…` address the browser lands on (the page
+   itself won't load; that's expected), paste it and tap **Connect**.
+4. Add the `refresh_token = "..."` line it shows under `[yahoo]` in Secrets.
 
-### 5. Make it private and add it to your home screen
+### 3. Make it private and add it to your home screen
 
 * **Make it private:** in the app menu ⋮ → **Settings → Sharing**, choose
   "Only specific people can view this app" and add your email. Your league
@@ -89,7 +86,7 @@ the code Yahoo shows.)
 
 ### How data refreshes
 
-The app pulls fresh Yahoo + NHL data by itself when its snapshot is more than
+The app pulls fresh league + NHL data by itself when its snapshot is more than
 6 hours old (change this with `[app] auto_refresh_hours` in Secrets). You can
 also tap **Refresh now** in Setup at any time.
 

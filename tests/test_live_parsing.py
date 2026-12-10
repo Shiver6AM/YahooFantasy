@@ -129,6 +129,7 @@ def test_fetch_with_mocks(monkeypatch):
     monkeypatch.setattr(live, "NHLClient", FakeNHL)
     s = load_settings()
     s["league"]["league_id"] = "1"
+    s["league"]["source"] = "api"
     ld = live.fetch(s, log=lambda *_: None)
     assert ld.settings["league_key"] == "465.l.1"
     assert [c["key"] for c in ld.cats] == ["g", "a", "hit", "w", "gaa", "sv", "svpct"]
@@ -156,6 +157,7 @@ def test_full_pipeline_on_mocked_league(monkeypatch, tmp_path):
     monkeypatch.setattr(live, "NHLClient", FakeNHL)
     s = load_settings()
     s["league"]["league_id"] = "1"
+    s["league"]["source"] = "api"
     ld = live.fetch(s, log=lambda *_: None)
     ld.save(tmp_path / "snap")
     from fantasy_hockey.data import LeagueData

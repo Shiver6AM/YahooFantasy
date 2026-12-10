@@ -11,7 +11,7 @@ from ..sources import live
 from ..sources.yahoo import YahooAuthError, oauth_from_settings
 from .common import (BLUE, GRAY, LIGHT_BLUE, RED, SEQ_BLUE, cache_key, card, cat_dec, cat_label, chips,
                      fa_results, pct, pos_str, refresh_now, settings, show_chart, signed, snapshot_age_hours,
-                     stat_grid, tone, units_label, yahoo_configured)
+                     stat_grid, tone, units_label, league_configured, yahoo_api_configured)
 
 
 def _status(r) -> str:
@@ -424,37 +424,86 @@ def setup(A):
     s = settings()
     st.markdown("## Setup")
     latest = live.load_latest()
-    opts = ["yahoo", "demo"] if (latest is not None or yahoo_configured(s)) else ["demo"]
+    opts = ["yahoo", "demo"] if (latest is not None or league_configured(s)) else ["demo"]
     cur = st.session_state.get("source", opts[0])
     choice = st.segmented_control("League shown", opts, default=cur if cur in opts else opts[0],
                                   format_func={"yahoo": "My Yahoo league", "demo": "Demo"}.get)
     if choice and choice != cur:
         st.session_state.source = choice
         st.rerun()
-    if latest is not None:
-        age = snapshot_age_hours(latest)
-        st.caption(f"Yahoo data: **{latest.settings.get('league_name')}**, fetched {latest.meta.get('fetched')}"
-                   + (f" ({age:.1f} h ago)" if age is not None else "")
-                   + f". Auto-refresh after {s['app']['auto_refresh_hours']} h.")
     if st.session_state.get("refresh_error"):
         st.error("Last refresh failed: " + st.session_state["refresh_error"])
 
-    if not yahoo_configured(s):
+    if not league_configured(s):
         st.markdown("#### Connect your league")
         st.markdown("""
-1. Create a Yahoo app at **developer.yahoo.com/apps/create** — type *Installed Application*, redirect URI `oob`,
-   permission *Fantasy Sports: Read*. Easiest redirect URI: this app's own address (e.g. `https://my-hockey.streamlit.app`).
-2. Add these to the app's **Secrets** (Streamlit Cloud: app ⋮ → Settings → Secrets) or to `settings.toml` locally:
+Add your league id (the number in your Yahoo league's web address, e.g. `.../hockey/12345`) to the app's
+**Secrets** (Streamlit Cloud: app ⋮ → Settings → Secrets) or to `settings.toml` locally, then reload:
 ```toml
 [league]
 league_id = "12345"
+```
+If the league is publicly viewable on Yahoo, that's all that's needed. A private league needs the
+Yahoo API (see below).""")
+    else:
+        if latest is not None:
+            age = snapshot_age_hours(latest)
+            how = "Yahoo API" if latest.meta.get("source") == "yahoo" else "league's public pages"
+            st.caption(f"**{latest.settings.get('league_name')}**, read from the {how} at {latest.meta.get('fetched')}"
+                       + (f" ({age:.1f} h ago)" if age is not None else "")
+                       + f". Refreshes itself after {s['app']['auto_refresh_hours']} h.")
+            if latest.meta.get("unmatched_players"):
+                st.caption("No NHL match (projected from peers): " + ", ".join(latest.meta["unmatched_players"]))
+        if st.button("Refresh now", type="primary", width="stretch"):
+            with st.status("Reading Yahoo and the NHL (first time ~3 min)…", expanded=True) as status:
+                ok = refresh_now(log=st.write)
+                status.update(label="Done" if ok else "Failed", state="complete" if ok else "error")
+            if ok:
+                st.session_state.source = "yahoo"
+                st.session_state.pop("refresh_error", None)
+                st.rerun()
+        if latest is not None:
+            _my_team_picker(s, latest)
 
+    with st.expander("Yahoo API (optional: private leagues, or once Yahoo approves your app)"):
+        _yahoo_api_setup(s)
+
+
+def _my_team_picker(s, ld):
+    st.markdown("#### Your team")
+    keys = ld.teams.team_key.tolist()
+    names = dict(zip(ld.teams.team_key, ld.teams.name))
+    cur_key = live.resolve_team(ld.teams, live.my_team_choice(s))
+    if cur_key is None and ld.teams.is_mine.any():
+        cur_key = ld.my_team
+    pick = st.selectbox("Which team is yours?", [None] + keys, index=(keys.index(cur_key) + 1) if cur_key in keys else 0,
+                        format_func=lambda k: "Choose…" if k is None else names[k])
+    if pick is None:
+        st.warning("Pick your team so the matchup, free agent and trade pages are about you.")
+        return
+    if pick != cur_key:
+        live.save_my_team(pick)
+        st.cache_resource.clear(); st.cache_data.clear()
+        st.rerun()
+    num = str(pick).split(".")[-1]
+    if str(s["league"].get("my_team", "")).strip() != num:
+        st.caption("To keep this after the app restarts, add it to Secrets under [league]:")
+        st.code(f'my_team = "{num}"', language="toml")
+
+
+def _yahoo_api_setup(s):
+    if not yahoo_api_configured(s):
+        st.markdown("""
+1. Create an app at **developer.yahoo.com/apps/create**: *Confidential Client*, redirect URI
+   `https://localhost:8080`, permission *Fantasy Sports: Read*. Yahoo also has to approve the app
+   for Fantasy data.
+2. Add to **Secrets**:
+```toml
 [yahoo]
 client_id = "..."
 client_secret = "..."
-redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
-```
-3. Reload this page.""")
+redirect_uri = "https://localhost:8080"
+```""")
         return
     try:
         oauth = oauth_from_settings(s)
@@ -462,15 +511,7 @@ redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
         st.error(str(e))
         return
     if oauth.authorized:
-        st.success("Yahoo connected ✓")
-        if st.button("Refresh now", type="primary", width="stretch"):
-            with st.status("Fetching…", expanded=True) as status:
-                ok = refresh_now(log=st.write)
-                status.update(label="Done" if ok else "Failed", state="complete" if ok else "error")
-            if ok:
-                st.session_state.source = "yahoo"
-                st.session_state.pop("refresh_error", None)
-                st.rerun()
+        st.success("Yahoo API login saved ✓ (used automatically; falls back to the public pages if Yahoo refuses)")
         if st.button("Log out of Yahoo", width="stretch"):
             oauth.logout()
             st.session_state.pop("new_refresh_token", None)
@@ -480,7 +521,6 @@ redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
             st.caption("A refresh_token is saved in Secrets, so the app logs back in with it. "
                        "To start a fresh login, set refresh_token = \"\" in Secrets and reboot the app.")
     else:
-        st.markdown("#### Log in to Yahoo (one time)")
         auto = str(s["yahoo"].get("redirect_uri", "oob")).startswith("https://") and "localhost" not in s["yahoo"]["redirect_uri"]
         if auto:
             st.link_button("Log in with Yahoo", oauth.authorize_url(), type="primary", width="stretch")
@@ -490,7 +530,7 @@ redirect_uri = "https://my-hockey.streamlit.app"   # exactly what you gave Yahoo
             st.caption(f"Sending Yahoo: Client ID `{cid[:6]}…{cid[-4:]}` ({len(cid)} characters), "
                        f"redirect URI `{oauth.redirect_uri}`. Both must match your Yahoo app exactly.")
             st.markdown(f"1. [Open Yahoo authorization]({oauth.authorize_url()}) and approve.\n"
-                        "2. Copy the code Yahoo shows (or the whole address it lands on) and paste it here.")
+                        "2. Copy the whole address the browser lands on and paste it here.")
             code = st.text_input("Code (or the full redirect URL)")
             if code and st.button("Connect", type="primary"):
                 try:

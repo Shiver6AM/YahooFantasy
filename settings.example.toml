@@ -5,8 +5,10 @@
 [league]
 league_id = ""          # the number in your Yahoo league URL, e.g. 12345
 game_key = "nhl"        # leave as "nhl" for the current season
+my_team = ""            # your team number (last number in your team page's URL) or team name
+source = "auto"         # "auto": Yahoo API when logged in, else the league's public pages; or "api" / "web"
 
-[yahoo]
+[yahoo]                 # optional: needed only for private leagues
 client_id = ""          # from https://developer.yahoo.com/apps/
 client_secret = ""
 redirect_uri = "https://localhost:8080"  # must match the Redirect URI in your Yahoo app exactly

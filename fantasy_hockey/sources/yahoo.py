@@ -1,9 +1,9 @@
 """Yahoo Fantasy Sports API: OAuth2 + league data.
 
 You need a Yahoo app (free): https://developer.yahoo.com/apps/create/
-  - Application type: Installed Application (or Web Application)
-  - Redirect URI: oob   (or https://localhost:8080 if Yahoo insists on https)
-  - API permissions: Fantasy Sports - Read
+  - OAuth client type: Confidential client
+  - Redirect URI: https://localhost:8080
+  - API permissions: Fantasy Sports - Read (Yahoo must also approve the app)
 Put the Client ID / Client Secret in settings.toml, then run
   python -m fantasy_hockey auth
 """

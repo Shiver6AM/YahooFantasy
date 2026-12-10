@@ -24,6 +24,20 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z]", "", s)
 
 
+def _initial_match(name: str, team: str, ident: pd.DataFrame):
+    """Match 'F. Lastname' by first initial + last name (+ team if ambiguous)."""
+    m = re.match(r"^\s*([A-Za-z])\.\s+(.+)$", unicodedata.normalize("NFKD", str(name)))
+    if not m:
+        return None
+    ini, last = m.group(1).lower(), _norm(m.group(2))
+    first = ident.name.astype(str).map(lambda s: _norm(s.split(" ")[0])[:1])
+    lasts = ident.name.astype(str).map(lambda s: _norm(" ".join(s.split(" ")[1:])))
+    cand = ident[(first == ini) & (lasts == last)]
+    if len(cand) > 1:
+        cand = cand[cand.team == team] if (cand.team == team).any() else cand
+    return int(cand.nhl_id.iloc[0]) if len(cand) else None
+
+
 def _num(v):
     try:
         if v in ("", "-", None):
@@ -58,11 +72,41 @@ def _find_players(node):
     return None
 
 
+def _source_mode(settings: dict) -> str:
+    """'api', 'web' or 'auto' (API when a Yahoo login exists, falling back to public pages)."""
+    m = str(settings["league"].get("source", "auto") or "auto").strip().lower()
+    return m if m in ("api", "web", "auto") else "auto"
+
+
+def _api_ready(settings: dict) -> bool:
+    from .yahoo import YahooAuthError
+    try:
+        return oauth_from_settings(settings).authorized
+    except YahooAuthError:
+        return False
+
+
 def fetch(settings: dict, log=print, prev: LeagueData | None = None, raw_dir: Path | None = None) -> LeagueData:
+    from . import web
+    today = date.today()
+    mode = _source_mode(settings)
+    info = None
+    if mode == "api" or (mode == "auto" and _api_ready(settings)):
+        try:
+            info = _api_league(settings, log, prev, raw_dir, today)
+        except Exception as e:
+            if mode == "api":
+                raise
+            why = "not approved yet (403)" if "403" in str(e) else str(e)[:120]
+            log(f"Yahoo API unavailable ({why}); reading the league's public pages instead")
+    if info is None:
+        info = web.fetch_league(settings, log=log, prev=prev, today=today)
+    return _assemble(settings, info, log, today)
+
+
+def _api_league(settings: dict, log, prev, raw_dir, today: date) -> dict:
     oauth = oauth_from_settings(settings)
     y = YahooClient(oauth, raw_dir=raw_dir)
-    nhl = NHLClient()
-    today = date.today()
 
     # ---------------- league & settings ----------------
     league_id = str(settings["league"]["league_id"]).strip()
@@ -176,6 +220,24 @@ def fetch(settings: dict, log=print, prev: LeagueData | None = None, raw_dir: Pa
                 match_rows.append(dict(week=wk, team_key=tlist[i]["team_key"], opp_key=tlist[1 - i]["team_key"],
                                        wins=w, losses=l, ties=ti, complete=complete))
 
+    return dict(
+        league_key=league_key, league_name=meta.get("name", "Yahoo league"), season=season,
+        scoring_type=meta.get("scoring_type", "head"), num_teams=int(meta.get("num_teams", len(T))),
+        current_week=current_week, start_week=start_week, end_week=end_week, categories=cats,
+        roster_slots=roster_slots, weeks=weeks, max_weekly_adds=st.get("max_weekly_adds"), unknown=unknown,
+        teams=T.to_dict("records"), players=yplayers, weekly_rows=weekly_rows, match_rows=match_rows,
+        source="yahoo",
+    )
+
+
+def _assemble(settings: dict, info: dict, log, today: date) -> LeagueData:
+    nhl = NHLClient()
+    season, weeks = info["season"], info["weeks"]
+    start_week, end_week = info["start_week"], info["end_week"]
+    cats, league_key = info["categories"], info["league_key"]
+    T, Y = pd.DataFrame(info["teams"]), pd.DataFrame(info["players"])
+    weekly_rows, match_rows = info["weekly_rows"], info["match_rows"]
+
     # ---------------- NHL schedule & stats ----------------
     wk_dates = {w["week"]: w for w in weeks}
     s_start = date.fromisoformat(wk_dates.get(start_week, weeks[0])["start"])
@@ -243,6 +305,8 @@ def fetch(settings: dict, log=print, prev: LeagueData | None = None, raw_dir: Pa
             if len(pick) != 1:
                 pick = cand
             nhl_ids.append(int(pick.nhl_id.iloc[0]))
+        elif (ab := _initial_match(r.name, nt, ident)) is not None:
+            nhl_ids.append(ab)   # web pages shorten long first names: "M. Brandsegg-Nygard"
         else:
             nhl_ids.append(-(abs(hash(r.player_key)) % 10**9) - 1)  # no NHL match: peer-group projection
             unmatched.append(r.name)
@@ -272,16 +336,16 @@ def fetch(settings: dict, log=print, prev: LeagueData | None = None, raw_dir: Pa
         pd.DataFrame({"team": sorted(sched.team.unique()), "games_played": 82, "season": season - 2}),
     ], ignore_index=True)
 
-    T = T.rename(columns={})
     for col, dflt in (("manager", ""), ("waiver_priority", np.nan), ("moves", 0), ("trades", 0)):
         if col not in T:
             T[col] = dflt
+    src = info.get("source", "web")
     settings_out = dict(
-        league_name=meta.get("name", "Yahoo league"), league_key=league_key, season=season,
-        scoring_type=meta.get("scoring_type", "head"), num_teams=int(meta.get("num_teams", len(T))),
-        current_week=current_week, start_week=start_week, end_week=end_week, today=today.isoformat(),
-        categories=cats, roster_slots=roster_slots, weeks=weeks,
-        max_weekly_adds=st.get("max_weekly_adds"), source="yahoo", unknown_categories=unknown,
+        league_name=info["league_name"], league_key=league_key, season=season,
+        scoring_type=info["scoring_type"], num_teams=info["num_teams"],
+        current_week=info["current_week"], start_week=start_week, end_week=end_week, today=today.isoformat(),
+        categories=cats, roster_slots=info["roster_slots"], weeks=weeks,
+        max_weekly_adds=info.get("max_weekly_adds"), source=src, unknown_categories=info.get("unknown", []),
     )
     W = pd.DataFrame(weekly_rows)
     M = pd.DataFrame(match_rows)
@@ -294,8 +358,43 @@ def fetch(settings: dict, log=print, prev: LeagueData | None = None, raw_dir: Pa
                               + (["adds_this_week"] if "adds_this_week" in T else [])],
                       players=players, stats=stats, recent=recent, team_games=team_games,
                       weekly=W, matchups=M, schedule=sched,
-                      meta={"source": "yahoo", "fetched": datetime.now().isoformat(timespec="seconds"),
+                      meta={"source": src, "fetched": datetime.now().isoformat(timespec="seconds"),
                             "unmatched_players": unmatched})
+
+
+MY_TEAM_FILE = DATA_DIR / "my_team.txt"
+
+
+def my_team_choice(settings: dict) -> str:
+    """The user's team: settings league.my_team, else the choice saved from the Setup page."""
+    v = str(settings["league"].get("my_team", "") or "").strip()
+    if not v and MY_TEAM_FILE.exists():
+        v = MY_TEAM_FILE.read_text().strip()
+    return v
+
+
+def save_my_team(team_key: str) -> None:
+    MY_TEAM_FILE.parent.mkdir(parents=True, exist_ok=True)
+    MY_TEAM_FILE.write_text(team_key)
+
+
+def resolve_team(teams: pd.DataFrame, choice: str) -> str | None:
+    """Team key for a choice given as team key, team number or team name."""
+    c = (choice or "").strip().lower()
+    if not c:
+        return None
+    k = teams.team_key.astype(str)
+    hit = (k.str.lower() == c) | (k.str.split(".").str[-1] == c) | (teams.name.astype(str).str.strip().str.lower() == c)
+    return k[hit].iloc[0] if hit.any() else None
+
+
+def apply_my_team(ld: LeagueData, choice: str) -> bool:
+    """Mark the chosen team as mine. Returns True if it matched."""
+    key = resolve_team(ld.teams, choice)
+    if key is None:
+        return False
+    ld.teams = ld.teams.assign(is_mine=(ld.teams.team_key.astype(str) == key).values)
+    return True
 
 
 def snapshot_dir(league_key: str) -> Path:

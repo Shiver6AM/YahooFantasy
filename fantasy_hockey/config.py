@@ -85,6 +85,11 @@ DEFAULTS: dict = {
         "league_id": "",
         # Leave blank to use the current NHL season's Yahoo game
         "game_key": "nhl",
+        # where league data comes from: "auto" (Yahoo API when logged in, else the
+        # league's public web pages), "api" or "web"
+        "source": "auto",
+        # your team: its number in the team page URL (.../hockey/12345/3 -> "3") or its name
+        "my_team": "",
     },
     "yahoo": {
         "client_id": "",

@@ -24,11 +24,14 @@ SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#
 
 CSS = """
 <style>
-.block-container {padding-top: 4.2rem; padding-bottom: 4rem; max-width: 900px;}
+/* Keep Streamlit's top bar (on Streamlit Cloud: Share, GitHub, menu) in the page flow instead of
+   floating over the content, so the nav buttons always start below it whatever its height. */
+header[data-testid="stHeader"] {position: sticky !important; top: 0;}
+.block-container {padding-top: .6rem; padding-bottom: 4rem; max-width: 900px;}
 .st-key-navbar button {padding: 2px 10px !important; min-height: 2rem !important;}
 .st-key-navbar button p {font-size: .9rem !important;}
 @media (max-width: 640px) {
-  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: 4rem;}
+  .block-container {padding-left: .7rem; padding-right: .7rem; padding-top: .4rem;}
   .st-key-navbar button {padding: 1px 7px !important; min-height: 1.9rem !important;}
   .st-key-navbar button p {font-size: .8rem !important;}
   h1 {font-size: 1.6rem !important;}
@@ -104,30 +107,30 @@ def _settings_hash(s: dict) -> str:
     return hashlib.md5(json.dumps(s, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def yahoo_configured(s: dict | None = None) -> bool:
+def league_configured(s: dict | None = None) -> bool:
+    """A league id is set: data can come from the Yahoo API or the league's public pages."""
     s = s or settings()
-    return bool(s["yahoo"]["client_id"] and s["yahoo"]["client_secret"] and s["league"]["league_id"])
+    return bool(s["league"]["league_id"])
 
 
-def yahoo_authorized(s: dict | None = None) -> bool:
+def yahoo_api_configured(s: dict | None = None) -> bool:
     s = s or settings()
-    if not yahoo_configured(s):
-        return False
-    from ..config import TOKEN_FILE
-    return bool(s["yahoo"].get("refresh_token")) or TOKEN_FILE.exists()
+    return bool(s["yahoo"]["client_id"] and s["yahoo"]["client_secret"])
 
 
 @st.cache_resource(show_spinner="Crunching projections and simulating every team's week…")
-def _analysis(source: str, stamp: str, shash: str) -> Analysis:
+def _analysis(source: str, stamp: str, shash: str, my: str = "") -> Analysis:
     s = load_settings()
     ld = build_demo() if source == "demo" else live.load_latest()
+    if source != "demo":
+        live.apply_my_team(ld, my)
     p = Path.cwd() / "overrides.csv"
     return Analysis(ld, s, overrides=p if p.exists() else None)
 
 
 def current_source() -> str:
     if "source" not in st.session_state:
-        st.session_state.source = "yahoo" if (yahoo_authorized() or live.load_latest() is not None) else "demo"
+        st.session_state.source = "yahoo" if (league_configured() or live.load_latest() is not None) else "demo"
     return st.session_state.source
 
 
@@ -174,7 +177,7 @@ def handle_oauth_redirect() -> bool:
 
 def ensure_fresh():
     """Auto-refresh the Yahoo snapshot when it's missing or stale (cloud use)."""
-    if current_source() != "yahoo" or not yahoo_authorized():
+    if current_source() != "yahoo" or not league_configured():
         return
     s = settings()
     hours = float(s["app"].get("auto_refresh_hours", 6) or 0)
@@ -198,11 +201,11 @@ def get_analysis() -> Analysis | None:
         stamp = ld.meta.get("fetched", "")
     else:
         stamp = "demo"
-    return _analysis(src, stamp, _settings_hash(settings()))
+    return _analysis(src, stamp, _settings_hash(settings()), live.my_team_choice(settings()) if src == "yahoo" else "")
 
 
 def cache_key(A: Analysis) -> str:
-    return f"{A.ld.settings.get('league_key')}|{A.ld.meta.get('fetched', 'demo')}|{A.ld.settings['today']}"
+    return f"{A.ld.settings.get('league_key')}|{A.ld.meta.get('fetched', 'demo')}|{A.ld.settings['today']}|{A.my_team}"
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
