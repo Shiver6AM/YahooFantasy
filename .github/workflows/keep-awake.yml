@@ -1,0 +1,26 @@
+name: Keep app awake
+
+# Streamlit Community Cloud sleeps apps after 12 hours without visitors.
+# This opens the app every 6 hours (and wakes it if needed). The app must be public.
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # UTC, every 6 hours
+  workflow_dispatch: {}      # "Run workflow" button in the Actions tab
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_URL: https://shivyahoofantasy.streamlit.app/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Visit the app
+        run: python scripts/keep_awake.py "$APP_URL"
